@@ -12,6 +12,8 @@ Następnie otwórz adres wyświetlony w terminalu. Możesz zaimportować plik au
 
 Rozpoznawane są wpisy w klasycznym formacie syslog (`Aug 29 09:00:01 host sshd[123]: …`). Wpisy ze znacznikiem czasu RFC 3339 (`2026-08-29T09:00:01.000000+00:00 host sshd[123]: …`) trafiają do „Nierozpoznany wpis” i nie wchodzą do liczników.
 
+Czas wpisu jest pokazywany tak, jak zapisał go syslog: czas lokalny serwera, bez roku i strefy (`Aug  9 07:05:03` → `Aug 9 07:05:03`). Panel nie przelicza go na strefę przeglądarki, a oś „Aktywność w czasie” grupuje wpisy po godzinie z logu (`07:00`).
+
 Karta „Rozpoznane obce konta” liczy różne nazwy nieistniejących kont, nie wpisy: `Invalid user alfa`, `Failed password for invalid user alfa` i `Invalid user beta` to 3 zdarzenia, ale 2 konta.
 
 ## Co zapisuje aplikacja

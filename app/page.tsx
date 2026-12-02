@@ -11,6 +11,7 @@ import {
 import {
   countInvalidAccounts,
   parseAuthLog,
+  timelineHour,
   type AuthEvent,
   type EventType,
 } from '../lib/auth-log';
@@ -586,9 +587,8 @@ export default function Home() {
   const timeline = useMemo(() => {
     const buckets = new Map<string, { failed: number; accepted: number; closed: number }>();
     events.forEach((event) => {
-      const match = event.timestamp.match(/(\d{2}):\d{2}:\d{2}$/);
-      if (!match) return;
-      const hour = match[1] + ':00';
+      const hour = timelineHour(event.timestamp);
+      if (!hour) return;
       const current = buckets.get(hour) ?? { failed: 0, accepted: 0, closed: 0 };
       if (event.eventType === 'failed' || event.eventType === 'invalid_user') {
         current.failed += 1;

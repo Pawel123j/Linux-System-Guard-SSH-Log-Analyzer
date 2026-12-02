@@ -160,3 +160,14 @@ export function countInvalidAccounts(events: AuthEvent[]): number {
       .filter(Boolean),
   ).size;
 }
+
+/**
+ * Kubełek osi „Aktywność w czasie” dla czasu wpisu: godzina z logu jako "HH:00".
+ * Czas jest brany wprost z tekstu wpisu (czas lokalny serwera z syslog, bez roku
+ * i strefy) — nie jest przeliczany na strefę przeglądarki. Dla wpisów bez czasu
+ * ("—") zwraca null.
+ */
+export function timelineHour(timestamp: string): string | null {
+  const match = timestamp.match(/(\d{2}):\d{2}:\d{2}$/);
+  return match ? match[1] + ':00' : null;
+}
