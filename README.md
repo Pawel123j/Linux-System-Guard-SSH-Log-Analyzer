@@ -42,6 +42,12 @@ Status monitora w panelu:
 | Utrata pliku źródłowego (usunięty, rotacja bez odtworzenia, brak uprawnień) | 200, `lines: []`, `error: "ENOENT…"` | `błąd` |
 | Monitor nie odpowiada | brak połączenia lub kod ≠ 2xx | `błąd` |
 
+Limity listy linii (np. przy długiej fiksturze z `--from-start`):
+
+- `/events` zwraca najwyżej 500 linii na odpowiedź, w kolejności z pliku; `pending` to liczba linii czekających na kolejne odpytania (panel odpytuje co ustawiony interwał).
+- Monitor buforuje najnowsze 5000 linii sshd. Starsze są odrzucane, a ich liczbę od poprzedniej odpowiedzi podaje pole `dropped` (`/health` pokazuje ją bez zerowania). Panel wyświetla wtedy komunikat „Monitor pominął N najstarszych linii”.
+- Przykład: fikstura z 5000 liniami sshd daje 10 odpowiedzi po 500 linii i `dropped: 0`. Przy 5001 liniach pierwsza odpowiedź ma `dropped: 1` i zaczyna się od drugiej linii.
+
 Pusty log nie jest więc mylony z utratą źródła zdarzeń. Po odtworzeniu pliku status wraca do `aktywny` przy kolejnym odpytaniu.
 
 Do lokalnego testu możesz użyć przykładowego pliku:

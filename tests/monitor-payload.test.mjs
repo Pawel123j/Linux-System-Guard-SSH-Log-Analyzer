@@ -47,6 +47,7 @@ test('quiet but readable log stays "aktywny" with no lines', async () => {
   assert.equal(payload.error, null);
   assert.deepEqual(readMonitorPayload(payload), {
     lines: [],
+    dropped: 0,
     sourceError: null,
     status: 'aktywny',
   });
@@ -71,9 +72,9 @@ test('recreated empty log returns to "aktywny"', async () => {
 test('keeps lines delivered together with an error and ignores junk', () => {
   assert.deepEqual(
     readMonitorPayload({ lines: ['a sshd line', 7, null], error: 'EACCES: permission denied' }),
-    { lines: ['a sshd line'], sourceError: 'EACCES: permission denied', status: 'błąd' },
+    { lines: ['a sshd line'], dropped: 0, sourceError: 'EACCES: permission denied', status: 'błąd' },
   );
-  for (const payload of [null, 'x', {}, { lines: 'x' }, { error: '' }, { error: 42 }]) {
-    assert.deepEqual(readMonitorPayload(payload), { lines: [], sourceError: null, status: 'aktywny' });
+  for (const payload of [null, 'x', {}, { lines: 'x' }, { error: '' }, { error: 42 }, { dropped: -1 }, { dropped: 1.5 }, { dropped: '3' }]) {
+    assert.deepEqual(readMonitorPayload(payload), { lines: [], dropped: 0, sourceError: null, status: 'aktywny' });
   }
 });

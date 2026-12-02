@@ -510,12 +510,19 @@ export default function Home() {
         setMonitorStatus('łączenie');
         const response = await fetch(endpoint, { cache: 'no-store' });
         if (!response.ok) throw new Error('Monitor zwrócił błąd');
-        const { lines, status } = readMonitorPayload(await response.json());
+        const { lines, dropped, status } = readMonitorPayload(await response.json());
 
         if (cancelled) return;
         // Pusty log => 'aktywny'; utrata pliku źródłowego (pole error) => 'błąd'.
         setMonitorStatus(status);
-        if (!lines.length) return;
+        // Pełny bufor monitora odrzuca najstarsze linie — mówimy o tym wprost.
+        const droppedNote = dropped
+          ? 'Monitor pominął ' + dropped + ' najstarszych linii (pełny bufor 5000).'
+          : '';
+        if (!lines.length) {
+          if (droppedNote) setNotice(droppedNote);
+          return;
+        }
 
         const batchId = Date.now().toString(36);
         const appended = parseAuthLog(lines.join('\n'))
@@ -524,11 +531,17 @@ export default function Home() {
             ...event,
             id: 'live-' + batchId + '-' + index + '-' + event.rawLine,
           }));
-        if (!appended.length) return;
+        if (!appended.length) {
+          if (droppedNote) setNotice(droppedNote);
+          return;
+        }
 
         setEvents((current) => [...current, ...appended].slice(-5000));
         setFileName('Monitor lokalny');
-        setNotice('Monitor dodał ' + appended.length + ' nowych zdarzeń SSH.');
+        setNotice(
+          'Monitor dodał ' + appended.length + ' nowych zdarzeń SSH.' +
+            (droppedNote ? ' ' + droppedNote : ''),
+        );
 
         if (
           alertSettings.browser &&
