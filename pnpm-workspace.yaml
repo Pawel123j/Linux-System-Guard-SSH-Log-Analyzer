@@ -22,3 +22,5 @@ overrides:
   fflate@0.7: ^0.7.5
   minimatch@10: ^11.0.1
   esbuild@<0.28.1: 0.28.2
+  cross-spawn@7: ^7.1.2
+  terser@5: ^5.51.3

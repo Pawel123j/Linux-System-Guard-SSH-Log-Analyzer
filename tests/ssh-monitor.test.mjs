@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import http from 'node:http';
+import { stopMonitor } from './helpers/monitor.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const port = 18789;
@@ -39,7 +40,7 @@ before(async () => {
   await new Promise((resolve) => monitor.stdout.once('data', resolve));
 });
 
-after(() => monitor.kill());
+after(() => stopMonitor(monitor));
 
 test('serves sshd lines to a same-machine client without CORS headers', async () => {
   const response = await get('/events');

@@ -32,6 +32,10 @@ const allowedHosts = new Set([
 // Jednorazowy odczyt jest ograniczony, żeby duży log (np. --from-start)
 // nie był ładowany do pamięci w całości.
 const MAX_READ_BYTES = 8 * 1024 * 1024;
+// Bufor czekających linii trzyma najnowsze MAX_PENDING_LINES; starsze są
+// odrzucane, a ich liczba trafia do pola `dropped`, żeby utrata nie była cicha.
+const MAX_PENDING_LINES = 5000;
+const MAX_LINES_PER_RESPONSE = 500;
 
 function isOriginAllowed(origin) {
   if (!origin) return false;
@@ -48,6 +52,7 @@ if (!logFile) {
 let offset = 0;
 let partialLine = '';
 let pendingLines = [];
+let droppedLines = 0;
 let lastError = null;
 let collecting = false;
 
@@ -86,7 +91,10 @@ async function collectChanges() {
     partialLine = lines.pop() ?? '';
     const sshdLines = lines.filter((line) => line.includes('sshd'));
     pendingLines.push(...sshdLines);
-    pendingLines = pendingLines.slice(-5000);
+    if (pendingLines.length > MAX_PENDING_LINES) {
+      droppedLines += pendingLines.length - MAX_PENDING_LINES;
+      pendingLines = pendingLines.slice(-MAX_PENDING_LINES);
+    }
     lastError = null;
   } catch (error) {
     lastError =
@@ -153,6 +161,7 @@ const server = http.createServer(async (request, response) => {
     sendJson(request, response, 200, {
       ok: !lastError,
       pending: pendingLines.length,
+      dropped: droppedLines,
       error: lastError,
     });
     return;
@@ -160,10 +169,14 @@ const server = http.createServer(async (request, response) => {
 
   if (requestUrl.pathname === '/events') {
     await collectChanges();
-    const lines = pendingLines.splice(0, 500);
+    const lines = pendingLines.splice(0, MAX_LINES_PER_RESPONSE);
+    // Liczba linii odrzuconych z bufora od poprzedniej odpowiedzi /events.
+    const dropped = droppedLines;
+    droppedLines = 0;
     sendJson(request, response, 200, {
       lines,
       pending: pendingLines.length,
+      dropped,
       error: lastError,
     });
     return;
