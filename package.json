@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "vinext dev",
     "build": "vinext build",
-    "start": "vinext start",
+    "start": "vinext start --hostname 127.0.0.1",
     "monitor": "node scripts/ssh-monitor.mjs",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "test": "node --experimental-strip-types --test 'tests/**/*.test.mjs'"

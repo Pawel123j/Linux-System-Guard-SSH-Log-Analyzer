@@ -8,7 +8,16 @@ Lokalna aplikacja do analizy logów SSH. Rozpoznaje udane i nieudane logowania, 
 pnpm dev
 ~~~
 
-Następnie otwórz adres wyświetlony w terminalu. Możesz zaimportować plik auth.log, secure albo plik tekstowy z wpisami sshd.
+Następnie otwórz adres wyświetlony w terminalu (domyślnie http://localhost:3000). Możesz zaimportować plik auth.log, secure albo plik tekstowy z wpisami sshd.
+
+Wersja produkcyjna:
+
+~~~bash
+pnpm build
+pnpm start   # http://127.0.0.1:3000, tylko loopback
+~~~
+
+Oba polecenia (`pnpm dev`, `pnpm start`) nasłuchują wyłącznie na adresie lokalnym, tak jak monitor. Jeśli panel ma być dostępny z innych maszyn, wskaż to jawnie: `pnpm start -- --hostname 0.0.0.0`. Panel nie przechowuje logów po stronie serwera, ale bez tej flagi nie jest wystawiany w sieci. Wymagany Node.js ≥ 22.13.0 (`engines` w `package.json`); pnpm przy starszej wersji tylko ostrzega.
 
 Rozpoznawane są wpisy w klasycznym formacie syslog (`Aug 29 09:00:01 host sshd[123]: …`). Wpisy ze znacznikiem czasu RFC 3339 (`2026-08-29T09:00:01.000000+00:00 host sshd[123]: …`) trafiają do „Nierozpoznany wpis” i nie wchodzą do liczników.
 
