@@ -2,6 +2,33 @@
 
 Lokalna aplikacja do analizy logów SSH. Rozpoznaje udane i nieudane logowania, nieistniejące konta, adresy IP wysokiego ryzyka oraz przerwane połączenia.
 
+## Szybki start (od czystego checkoutu)
+
+Wymagane narzędzia:
+
+| Narzędzie | Wersja | Źródło |
+| --- | --- | --- |
+| Node.js | ≥ 22.13.0 (CI: 22.13.0) | `engines` w `package.json`, `.github/workflows/ci.yml` |
+| pnpm | ≥ 10.26.0 zalecane (CI: 10.18.3) | `allowBuilds` w `pnpm-workspace.yaml` jest rozumiane od 10.26.0; starsze wersje pomijają skrypty instalacyjne `esbuild`, `unrs-resolver` i `workerd` i ostrzegają „Ignored build scripts”. Testy, lint i build przechodzą także wtedy. |
+
+Nie są potrzebne żadne usługi zewnętrzne, konta, klucze ani płatny runner. Wszystko działa na 127.0.0.1 z danymi syntetycznymi z `fixtures/`.
+
+~~~bash
+pnpm install --frozen-lockfile
+pnpm test        # oczekiwane: kod wyjścia 0, „# fail 0”
+~~~
+
+Pierwszy dowód (pusty log a utrata źródła zdarzeń), bez przeglądarki:
+
+~~~bash
+cp fixtures/ssh-auth.log /tmp/guard-auth.log
+pnpm monitor -- --file /tmp/guard-auth.log --from-start &
+curl -s http://127.0.0.1:8789/events   # 6 linii sshd, "error":null
+curl -s http://127.0.0.1:8789/events   # "lines":[], "error":null  → panel: aktywny
+mv /tmp/guard-auth.log /tmp/guard-auth.log.old
+curl -s http://127.0.0.1:8789/events   # "lines":[], "error":"ENOENT…" → panel: błąd
+~~~
+
 ## Uruchomienie panelu
 
 ~~~bash
