@@ -10,6 +10,10 @@ pnpm dev
 
 Następnie otwórz adres wyświetlony w terminalu. Możesz zaimportować plik auth.log, secure albo plik tekstowy z wpisami sshd.
 
+Rozpoznawane są wpisy w klasycznym formacie syslog (`Aug 29 09:00:01 host sshd[123]: …`). Wpisy ze znacznikiem czasu RFC 3339 (`2026-08-29T09:00:01.000000+00:00 host sshd[123]: …`) trafiają do „Nierozpoznany wpis” i nie wchodzą do liczników.
+
+Karta „Rozpoznane obce konta” liczy różne nazwy nieistniejących kont, nie wpisy: `Invalid user alfa`, `Failed password for invalid user alfa` i `Invalid user beta` to 3 zdarzenia, ale 2 konta.
+
 ## Co zapisuje aplikacja
 
 Historia analiz, lokalna lista blokad oraz progi ryzyka są przechowywane wyłącznie w pamięci przeglądarki danego urządzenia. Pełne logi nie są tam zapisywane.
