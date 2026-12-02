@@ -9,6 +9,7 @@ import { mkdtemp, writeFile, rename, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { readMonitorPayload } from '../lib/monitor-payload.ts';
+import { stopMonitor } from './helpers/monitor.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const port = 18790;
@@ -37,7 +38,7 @@ before(async () => {
 });
 
 after(async () => {
-  monitor.kill();
+  await stopMonitor(monitor);
   await rm(dir, { recursive: true, force: true });
 });
 

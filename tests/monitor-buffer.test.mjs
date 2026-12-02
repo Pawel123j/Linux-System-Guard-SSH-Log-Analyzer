@@ -10,6 +10,7 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { readMonitorPayload } from '../lib/monitor-payload.ts';
+import { stopMonitor } from './helpers/monitor.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -44,7 +45,7 @@ async function drain(n, port) {
     const pids = responses.flatMap((r) => r.lines).map((line) => Number(line.match(/sshd\[(\d+)\]/)[1]));
     return { health, responses, pids };
   } finally {
-    monitor.kill();
+    await stopMonitor(monitor);
     await rm(dir, { recursive: true, force: true });
   }
 }

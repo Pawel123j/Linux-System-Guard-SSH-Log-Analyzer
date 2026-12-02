@@ -83,6 +83,9 @@ Dodaj zweryfikowane adresy IP do lokalnej listy blokad, a następnie pobierz skr
 
 ```bash
 pnpm test   # node:test: CORS, DNS rebinding, odczyt sshd, pusty log vs utrata źródła
+pnpm test:coverage   # te same testy + raport pokrycia
 pnpm lint
 pnpm build
 ```
+
+Zakres raportu `pnpm test:coverage`: mierzony jest kod z `lib/` (parser, interpretacja odpowiedzi monitora) i `scripts/ssh-monitor.mjs`. Monitor jest liczony, choć testy uruchamiają go w osobnym procesie, bo zamykają go sygnałem SIGINT i V8 zdąży zapisać pokrycie. Pliki testów nie wchodzą do sumy. `app/page.tsx` (widok React) **nie jest mierzony**: node:test go nie wczytuje, więc nie pojawia się w raporcie nawet jako 0%. Widok sprawdzaliśmy ręcznie w przeglądarce. Wynik „all files” dotyczy więc tylko `lib/` i monitora.

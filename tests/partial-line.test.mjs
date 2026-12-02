@@ -11,6 +11,7 @@ import { mkdtemp, writeFile, appendFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { parseAuthLog } from '../lib/auth-log.ts';
+import { stopMonitor } from './helpers/monitor.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NEUTRAL_CUT = 'Aug 29 09:00:01 guard-test CRON[9]: (root) CM';
@@ -51,7 +52,7 @@ before(async () => {
 });
 
 after(async () => {
-  monitor.kill();
+  await stopMonitor(monitor);
   await rm(dir, { recursive: true, force: true });
 });
 

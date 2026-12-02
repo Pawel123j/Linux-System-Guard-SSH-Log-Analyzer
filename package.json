@@ -11,7 +11,8 @@
     "start": "vinext start --hostname 127.0.0.1",
     "monitor": "node scripts/ssh-monitor.mjs",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
-    "test": "node --experimental-strip-types --test 'tests/**/*.test.mjs'"
+    "test": "node --experimental-strip-types --test 'tests/**/*.test.mjs'",
+    "test:coverage": "node --experimental-strip-types --test --experimental-test-coverage --test-coverage-include='lib/**' --test-coverage-include='scripts/**' 'tests/**/*.test.mjs'"
   },
   "dependencies": {
     "next": "16.4.6",
