@@ -56,9 +56,27 @@ Karta „Rozpoznane obce konta” liczy różne nazwy nieistniejących kont, nie
 
 ## Co zapisuje aplikacja
 
-Historia analiz, lokalna lista blokad oraz progi ryzyka są przechowywane wyłącznie w pamięci przeglądarki danego urządzenia. Pełne logi nie są tam zapisywane.
+Pełne logi nie są zapisywane w przeglądarce. Treść wczytanego pliku żyje tylko w pamięci otwartej karty.
 
-Adres webhooka Slack jest trzymany wyłącznie w aktywnej sesji przeglądarki. Po wyraźnym zaznaczeniu opcji automatycznej może wysyłać alerty wysokiego ryzyka. Funkcja e-mail tworzy gotową wiadomość w domyślnym kliencie pocztowym; nie wymaga ani nie przechowuje danych SMTP.
+| Element | Źródło danych | Gdzie trafia | Widoczność |
+| --- | --- | --- | --- |
+| Historia analiz | liczniki z analizy i nazwa pliku | `localStorage` (`system-guard-history-v1`, do 90 wpisów) | ta przeglądarka, bez wygaśnięcia |
+| Lista blokad | adresy IP dodane ręcznie | `localStorage` (`system-guard-blocklist-v1`) | jw. |
+| Polityka | progi ryzyka, **zaufane IP i nazwy kont** | `localStorage` (`system-guard-policy-v1`) | jw. |
+| Ustawienia alertów | zgoda na powiadomienia, **adres e-mail odbiorcy**, opcja Slack | `localStorage` (`system-guard-alerts-v1`) | jw.; adres e-mail zostaje do ręcznego wyczyszczenia |
+| Adres monitora i interwał | pole „Adres lokalnego monitora” | `localStorage` (`system-guard-monitor-v1`) | jw. |
+| Webhook Slack | pole formularza | tylko stan bieżącej karty (nie trafia do `localStorage`) | znika po zamknięciu karty |
+| Eksport CSV | aktualnie widoczne zdarzenia, **w tym surowe wpisy sshd** | plik pobrany przez użytkownika | tam, gdzie użytkownik go zapisze |
+| Raport HTML / PDF | podsumowanie, ranking IP z nazwami kont, lista blokad, nazwa pliku | plik / okno druku | jw.; bez surowych wpisów |
+| Skrypt Fail2ban | lista blokad | plik `.sh` | jw.; nic nie jest uruchamiane automatycznie |
+| Alert Slack | nazwa pliku i adresy IP wysokiego ryzyka | **zewnętrzny webhook** | tylko po wpisaniu webhooka i wyraźnej zgodzie |
+| Alert e-mail | liczniki i adresy IP wysokiego ryzyka | `mailto:` w domyślnym kliencie poczty | wysyłkę wykonuje użytkownik; bez danych SMTP |
+
+### Granice zaufania i pokaz
+
+- Monitor czyta tylko wskazany plik (wystarczy prawo odczytu: na Debianie/Ubuntu grupa `adm` dla `/var/log/auth.log`, bez `sudo`). Nasłuchuje na 127.0.0.1 (port > 1024, bez dodatkowych uprawnień) i odrzuca obce `Origin` (403) oraz obcy `Host` (421). Komunikat `error` może zawierać ścieżkę pliku, ale widzą go tylko dozwolone lokalne strony.
+- Panel (`pnpm dev` / `pnpm start`) słucha tylko na loopback i nie wysyła logów poza przeglądarkę. Jedyny ruch zewnętrzny to opcjonalny alert Slack.
+- Do pokazów używaj wyłącznie `fixtures/ssh-auth.log` lub danych demo z panelu. Zawierają tylko fikcyjne konta i adresy dokumentacyjne (RFC 5737: 192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24; RFC 3849: 2001:db8::/32), czego pilnuje `tests/demo-data.test.mjs`. Na pokazie nie wpisuj webhooka Slack ani prawdziwego adresu e-mail. Po pokazie wyczyść dane strony w przeglądarce.
 
 ## Monitor logów na żywo
 
