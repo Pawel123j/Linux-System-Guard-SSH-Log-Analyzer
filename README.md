@@ -26,6 +26,16 @@ pnpm monitor -- --file /var/log/auth.log
 
 W panelu wybierz „Uruchom odczyt”. Domyślny adres to http://127.0.0.1:8789/events.
 
+Status monitora w panelu:
+
+| Sytuacja | Odpowiedź `/events` | Status |
+| --- | --- | --- |
+| Plik czytelny, brak nowych linii (pusty lub cichy log) | 200, `lines: []`, `error: null` | `aktywny` |
+| Utrata pliku źródłowego (usunięty, rotacja bez odtworzenia, brak uprawnień) | 200, `lines: []`, `error: "ENOENT…"` | `błąd` |
+| Monitor nie odpowiada | brak połączenia lub kod ≠ 2xx | `błąd` |
+
+Pusty log nie jest więc mylony z utratą źródła zdarzeń. Po odtworzeniu pliku status wraca do `aktywny` przy kolejnym odpytaniu.
+
 Do lokalnego testu możesz użyć przykładowego pliku:
 
 ~~~bash
@@ -49,7 +59,7 @@ Dodaj zweryfikowane adresy IP do lokalnej listy blokad, a następnie pobierz skr
 ## Testy
 
 ```bash
-pnpm test   # testy monitora (node:test): CORS, DNS rebinding, odczyt sshd
+pnpm test   # node:test: CORS, DNS rebinding, odczyt sshd, pusty log vs utrata źródła
 pnpm lint
 pnpm build
 ```

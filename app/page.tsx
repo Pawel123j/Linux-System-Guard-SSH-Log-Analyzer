@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { readMonitorPayload, type MonitorStatus } from '../lib/monitor-payload';
 
 type EventType =
   | 'accepted'
@@ -88,8 +89,6 @@ type MonitorSettings = {
   endpoint: string;
   intervalSeconds: number;
 };
-
-type MonitorStatus = 'zatrzymany' | 'łączenie' | 'aktywny' | 'błąd';
 
 const DEFAULT_POLICY: SecurityPolicy = {
   highFailureThreshold: 10,
@@ -647,13 +646,11 @@ export default function Home() {
         setMonitorStatus('łączenie');
         const response = await fetch(endpoint, { cache: 'no-store' });
         if (!response.ok) throw new Error('Monitor zwrócił błąd');
-        const payload = (await response.json()) as { lines?: unknown };
-        const lines = Array.isArray(payload.lines)
-          ? payload.lines.filter((line): line is string => typeof line === 'string')
-          : [];
+        const { lines, status } = readMonitorPayload(await response.json());
 
         if (cancelled) return;
-        setMonitorStatus('aktywny');
+        // Pusty log => 'aktywny'; utrata pliku źródłowego (pole error) => 'błąd'.
+        setMonitorStatus(status);
         if (!lines.length) return;
 
         const batchId = Date.now().toString(36);
