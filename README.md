@@ -9,7 +9,7 @@ Wymagane narzędzia:
 | Narzędzie | Wersja | Źródło |
 | --- | --- | --- |
 | Node.js | ≥ 22.13.0 (CI: 22.13.0) | `engines` w `package.json`, `.github/workflows/ci.yml` |
-| pnpm | ≥ 10.26.0 zalecane (CI: 10.18.3) | `allowBuilds` w `pnpm-workspace.yaml` jest rozumiane od 10.26.0; starsze wersje pomijają skrypty instalacyjne `esbuild`, `unrs-resolver` i `workerd` i ostrzegają „Ignored build scripts”. Testy, lint i build przechodzą także wtedy. |
+| pnpm | ≥ 10.26.0 (CI: 10.28.0) | `allowBuilds` w `pnpm-workspace.yaml` jest rozumiane od 10.26.0; starsze wersje pomijają skrypty instalacyjne `esbuild`, `unrs-resolver` i `workerd` i ostrzegają „Ignored build scripts”. |
 
 Nie są potrzebne żadne usługi zewnętrzne, konta, klucze ani płatny runner. Wszystko działa na 127.0.0.1 z danymi syntetycznymi z `fixtures/`.
 
