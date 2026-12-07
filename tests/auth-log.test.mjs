@@ -47,12 +47,18 @@ test('only invalid-user entries count; names are case-sensitive', () => {
   assert.equal(countInvalidAccounts([]), 0);
 });
 
-test('the same events in RFC 3339 syslog format are not recognized (format context)', () => {
+test('the same events in RFC 3339 syslog format give the same counter', () => {
   const iso = THREE_EVENTS_TWO_ACCOUNTS.replace(/^Aug 29 (\d{2}:\d{2}:\d{2})/gm, '2026-08-29T$1.000000+00:00');
   const events = parseAuthLog(iso);
-  assert.equal(events.length, 3);
-  assert.ok(events.every((event) => event.eventType === 'unknown'));
-  assert.equal(countInvalidAccounts(events), 0);
+  assert.deepEqual(
+    events.map((event) => [event.eventType, event.username, event.invalidUser]),
+    [
+      ['invalid_user', 'alfa', true],
+      ['failed', 'alfa', true],
+      ['invalid_user', 'beta', true],
+    ],
+  );
+  assert.equal(countInvalidAccounts(events), 2);
 });
 
 test('bundled fixture keeps its previous result', async () => {

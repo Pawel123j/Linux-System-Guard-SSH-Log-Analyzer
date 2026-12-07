@@ -1454,7 +1454,7 @@ export default function Home() {
 
           <div className="mt-5 overflow-x-auto">
             <div className="min-w-[820px]">
-              <div className="grid grid-cols-[150px_1.2fr_1fr_150px_110px] gap-4 border-b border-white/8 px-3 pb-3 text-[11px] font-medium uppercase tracking-[0.12em] text-slate-500">
+              <div className="grid grid-cols-[190px_1.2fr_1fr_150px_110px] gap-4 border-b border-white/8 px-3 pb-3 text-[11px] font-medium uppercase tracking-[0.12em] text-slate-500">
                 <span>Czas</span><span>Adres / użytkownik</span><span>Typ</span><span>Metoda</span><span>Ryzyko</span>
               </div>
               <div className="divide-y divide-white/[0.06]">
@@ -1466,10 +1466,10 @@ export default function Home() {
                       type="button"
                       key={event.id}
                       onClick={() => event.sourceIp && setSelectedIp(event.sourceIp)}
-                      className="grid w-full grid-cols-[150px_1.2fr_1fr_150px_110px] gap-4 px-3 py-3.5 text-left transition hover:bg-white/[0.035] focus:outline-none focus-visible:bg-white/[0.06]"
+                      className="grid w-full grid-cols-[190px_1.2fr_1fr_150px_110px] gap-4 px-3 py-3.5 text-left transition hover:bg-white/[0.035] focus:outline-none focus-visible:bg-white/[0.06]"
                       title={event.rawLine}
                     >
-                      <span className="font-mono text-xs text-slate-400">{event.timestamp}</span>
+                      <span className="font-mono text-xs text-slate-400" title={event.utcTimestamp ? 'UTC: ' + event.utcTimestamp : undefined}>{event.timestamp}</span>
                       <span className="min-w-0">
                         <span className="block truncate font-mono text-sm text-slate-100">{event.sourceIp ?? '—'}</span>
                         <span className="mt-0.5 block truncate text-xs text-slate-500">

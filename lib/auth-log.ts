@@ -1,4 +1,7 @@
-// Parser wpisów sshd (format syslog BSD: "Mmm dd hh:mm:ss host sshd[pid]: ...")
+// Parser wpisów sshd w dwóch formatach nagłówka:
+// - klasyczny syslog BSD (RFC 3164): "Mmm dd hh:mm:ss host sshd[pid]: ...",
+// - RFC 3339 (rsyslog RSYSLOG_FileFormat, journald --output=short-iso-precise):
+//   "2026-08-29T09:00:01.000000+02:00 host sshd[pid]: ...",
 // oraz liczniki wyświetlane w panelu. Bez zależności od React/DOM, żeby dało
 // się je testować przez node:test.
 
@@ -9,9 +12,15 @@ export type EventType =
   | 'connection_closed'
   | 'unknown';
 
+export type TimeFormat = 'syslog' | 'rfc3339';
+
 export type AuthEvent = {
   id: string;
   timestamp: string;
+  /** Format nagłówka, z którego pochodzi czas (brak dla nierozpoznanych linii). */
+  timeFormat?: TimeFormat;
+  /** Ten sam moment w UTC (ISO 8601, "Z"); tylko dla RFC 3339, bo syslog BSD nie ma roku ani strefy. */
+  utcTimestamp?: string;
   hostname: string;
   pid?: string;
   eventType: EventType;
@@ -24,15 +33,92 @@ export type AuthEvent = {
   rawLine: string;
 };
 
+type Header = {
+  timestamp: string;
+  timeFormat: TimeFormat;
+  utcTimestamp?: string;
+  hostname: string;
+  pid?: string;
+  message: string;
+};
+
+// Reszta nagłówka po znaczniku czasu: "host sshd[pid]: komunikat".
+const REST = String.raw`\s+(\S+)\s+sshd(?:\[(\d+)\])?:\s+(.*)$`;
+const SYSLOG_HEADER = new RegExp(String.raw`^([A-Z][a-z]{2}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2})` + REST);
+// RFC 3339 date-time: pełna data, "T", czas z opcjonalnym ułamkiem sekundy
+// i obowiązkowym przesunięciem strefy ("Z" albo ±hh:mm).
+const RFC3339_HEADER = new RegExp(
+  String.raw`^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(\.\d+)?([Zz]|[+-]\d{2}:\d{2})` + REST,
+);
+
+function pad(value: number, width = 2): string {
+  return String(value).padStart(width, '0');
+}
+
+/**
+ * Rozpoznaje nagłówek wpisu sshd. Dla RFC 3339 sprawdza zakresy pól (miesiąc,
+ * dzień w danym miesiącu, godzina, minuta, sekunda 00–60, strefa ±00:00–23:59);
+ * niepoprawna data daje null, czyli „Nierozpoznany wpis”, tak jak nieznany format.
+ */
+function parseHeader(rawLine: string): Header | null {
+  const syslog = rawLine.match(SYSLOG_HEADER);
+  if (syslog) {
+    return {
+      timestamp: syslog[1].replace(/\s+/g, ' '),
+      timeFormat: 'syslog',
+      hostname: syslog[2],
+      pid: syslog[3],
+      message: syslog[4],
+    };
+  }
+
+  const iso = rawLine.match(RFC3339_HEADER);
+  if (!iso) return null;
+
+  const [year, month, day, hour, minute, second] = iso.slice(1, 7).map(Number);
+  const fraction = iso[7] ?? '';
+  const zone = iso[8].toUpperCase();
+  const daysInMonth = month >= 1 && month <= 12 ? new Date(Date.UTC(year, month, 0)).getUTCDate() : 0;
+  if (day < 1 || day > daysInMonth || hour > 23 || minute > 59 || second > 60) return null;
+
+  let offsetMinutes = 0;
+  if (zone !== 'Z') {
+    const offsetHours = Number(zone.slice(1, 3));
+    const offsetMins = Number(zone.slice(4, 6));
+    if (offsetHours > 23 || offsetMins > 59) return null;
+    offsetMinutes = (zone[0] === '-' ? -1 : 1) * (offsetHours * 60 + offsetMins);
+  }
+
+  // Moment w UTC liczony arytmetycznie, bez strefy procesu ani przeglądarki.
+  // Sekunda przestępna (60) przechodzi na następną minutę, jak w czasie POSIX.
+  const millis = Date.UTC(year, month - 1, day, hour, minute, second) - offsetMinutes * 60_000;
+  const utc = new Date(millis);
+  const utcFraction = fraction ? (fraction + '00').slice(0, 4) : ''; // do milisekund
+  const utcTimestamp =
+    pad(utc.getUTCFullYear(), 4) + '-' + pad(utc.getUTCMonth() + 1) + '-' + pad(utc.getUTCDate()) +
+    'T' + pad(utc.getUTCHours()) + ':' + pad(utc.getUTCMinutes()) + ':' + pad(utc.getUTCSeconds()) +
+    utcFraction + 'Z';
+
+  return {
+    // Czas lokalny źródła z jego strefą, bez ułamka sekundy (pełny zapis jest w rawLine).
+    timestamp:
+      iso[1] + '-' + iso[2] + '-' + iso[3] + ' ' + iso[4] + ':' + iso[5] + ':' + iso[6] + ' ' +
+      (zone === 'Z' ? 'UTC' : zone),
+    timeFormat: 'rfc3339',
+    utcTimestamp,
+    hostname: iso[9],
+    pid: iso[10],
+    message: iso[11],
+  };
+}
+
 export function parseAuthLog(content: string): AuthEvent[] {
   return content
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean)
     .map((rawLine, index) => {
-      const header = rawLine.match(
-        /^([A-Z][a-z]{2}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2})\s+(\S+)\s+sshd(?:\[(\d+)\])?:\s+(.*)$/,
-      );
+      const header = parseHeader(rawLine);
 
       if (!header) {
         return {
@@ -44,13 +130,12 @@ export function parseAuthLog(content: string): AuthEvent[] {
         };
       }
 
-      const rawTimestamp = header[1];
-      const hostname = header[2];
-      const pid = header[3];
-      const message = header[4];
+      const { hostname, pid, message } = header;
       const base = {
         id: index + '-' + rawLine,
-        timestamp: rawTimestamp.replace(/\s+/g, ' '),
+        timestamp: header.timestamp,
+        timeFormat: header.timeFormat,
+        ...(header.utcTimestamp ? { utcTimestamp: header.utcTimestamp } : {}),
         hostname,
         pid,
         rawLine,
@@ -163,11 +248,12 @@ export function countInvalidAccounts(events: AuthEvent[]): number {
 
 /**
  * Kubełek osi „Aktywność w czasie” dla czasu wpisu: godzina z logu jako "HH:00".
- * Czas jest brany wprost z tekstu wpisu (czas lokalny serwera z syslog, bez roku
- * i strefy) — nie jest przeliczany na strefę przeglądarki. Dla wpisów bez czasu
- * ("—") zwraca null.
+ * Czas jest brany wprost z tekstu wpisu — dla syslog BSD to czas lokalny serwera
+ * (bez roku i strefy), dla RFC 3339 godzina zapisana przy podanej strefie
+ * (np. "2026-08-29 07:05:03 +02:00" → "07:00"). Nie jest przeliczany na strefę
+ * przeglądarki. Dla wpisów bez czasu ("—") zwraca null.
  */
 export function timelineHour(timestamp: string): string | null {
-  const match = timestamp.match(/(\d{2}):\d{2}:\d{2}$/);
+  const match = timestamp.match(/(\d{2}):\d{2}:\d{2}(?: (?:UTC|[+-]\d{2}:\d{2}))?$/);
   return match ? match[1] + ':00' : null;
 }

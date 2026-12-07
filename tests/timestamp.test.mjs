@@ -35,8 +35,18 @@ test('result does not depend on the process time zone', () => {
   assert.equal(timelineHour(event.timestamp), '00:00');
 });
 
-test('entries without a recognized time are left out of the timeline', () => {
+test('RFC 3339 entry shows the source time with its zone and buckets by that hour', () => {
   const [event] = parseAuthLog(entry('2026-08-29T07:05:03.000000+02:00'));
+  assert.equal(event.eventType, 'accepted');
+  assert.equal(event.timeFormat, 'rfc3339');
+  assert.equal(event.timestamp, '2026-08-29 07:05:03 +02:00');
+  assert.equal(event.utcTimestamp, '2026-08-29T05:05:03.000Z');
+  assert.equal(timelineHour(event.timestamp), '07:00');
+});
+
+test('entries without a recognized time are left out of the timeline', () => {
+  // RFC 3339 bez strefy nie jest poprawnym znacznikiem — czas byłby niejednoznaczny.
+  const [event] = parseAuthLog(entry('2026-08-29T07:05:03.000000'));
   assert.equal(event.eventType, 'unknown');
   assert.equal(event.timestamp, '—');
   assert.equal(timelineHour(event.timestamp), null);
