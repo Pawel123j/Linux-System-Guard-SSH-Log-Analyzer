@@ -78,3 +78,14 @@ test('monitor: glued line is delivered as one line and the panel parser rejects 
   assert.deepEqual(lines, [NEUTRAL_CUT + VALID]);
   assert.deepEqual(kinds(lines.join('\n')), [['unknown', null]]);
 });
+
+test('monitor counts an oversized record once and resumes after its delimiter', async () => {
+  await appendFile(logFile, 'x'.repeat(16 * 1024 + 1));
+  const first = await events();
+  assert.equal(first.dropped, 1);
+  assert.deepEqual(first.lines, []);
+  await appendFile(logFile, VALID + '\r\n' + VALID + '\n');
+  const next = await events();
+  assert.equal(next.dropped, 0);
+  assert.deepEqual(next.lines, [VALID]);
+});
