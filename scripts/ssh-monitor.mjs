@@ -50,7 +50,44 @@ if (!logFile) {
 }
 
 let offset = 0;
-let partialLine = '';
+const MAX_RECORD_BYTES = 16 * 1024;
+let partialLine = Buffer.alloc(0);
+let discarding = false;
+
+// Work on bytes so a read boundary cannot split a UTF-8 character. Discard
+// through the next newline after overflow, even across several reads.
+function queueRecords(chunk) {
+  let start = 0;
+  while (start < chunk.length) {
+    const newline = chunk.indexOf(10, start);
+    const end = newline === -1 ? chunk.length : newline;
+    if (!discarding && partialLine.length + end - start > MAX_RECORD_BYTES) {
+      discarding = true;
+      partialLine = Buffer.alloc(0);
+      droppedLines += 1;
+    }
+    if (!discarding) {
+      const segment = chunk.subarray(start, end);
+      const record = partialLine.length ? Buffer.concat([partialLine, segment]) : segment;
+      if (newline === -1) {
+        partialLine = Buffer.from(record);
+        return;
+      }
+      partialLine = Buffer.alloc(0);
+      if (record.includes('sshd')) {
+        pendingLines.push(record.toString('utf8').replace(/\r$/, ''));
+        // Compact in batches to keep the queue bounded during a large read.
+        if (pendingLines.length === 2 * MAX_PENDING_LINES) {
+          pendingLines = pendingLines.slice(MAX_PENDING_LINES);
+          droppedLines += MAX_PENDING_LINES;
+        }
+      }
+    }
+    if (newline === -1) break;
+    discarding = false;
+    start = end + 1;
+  }
+}
 let pendingLines = [];
 let droppedLines = 0;
 let lastError = null;
@@ -70,7 +107,8 @@ async function collectChanges() {
     const fileInfo = await stat(logFile);
     if (fileInfo.size < offset) {
       offset = 0;
-      partialLine = '';
+      partialLine = Buffer.alloc(0);
+      discarding = false;
     }
     if (fileInfo.size === offset) {
       lastError = null;
@@ -81,16 +119,13 @@ async function collectChanges() {
     const buffer = Buffer.alloc(bytesToRead);
     const fileHandle = await open(logFile, 'r');
     try {
-      await fileHandle.read(buffer, 0, bytesToRead, offset);
+      const { bytesRead } = await fileHandle.read(buffer, 0, bytesToRead, offset);
+      queueRecords(buffer.subarray(0, bytesRead));
+      offset += bytesRead;
     } finally {
       await fileHandle.close();
     }
 
-    offset += bytesToRead;
-    const lines = (partialLine + buffer.toString('utf8')).split(/\r?\n/);
-    partialLine = lines.pop() ?? '';
-    const sshdLines = lines.filter((line) => line.includes('sshd'));
-    pendingLines.push(...sshdLines);
     if (pendingLines.length > MAX_PENDING_LINES) {
       droppedLines += pendingLines.length - MAX_PENDING_LINES;
       pendingLines = pendingLines.slice(-MAX_PENDING_LINES);

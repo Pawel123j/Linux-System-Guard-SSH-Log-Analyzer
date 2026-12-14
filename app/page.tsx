@@ -15,6 +15,7 @@ import {
   type AuthEvent,
   type EventType,
 } from '../lib/auth-log';
+import { csvValue, isHostAddress, MAX_IMPORT_BYTES, withinImportLimits } from '../lib/log-boundaries';
 import { readMonitorPayload, type MonitorStatus } from '../lib/monitor-payload';
 
 type RiskLevel = 'Wysokie' | 'Średnie' | 'Niskie';
@@ -250,11 +251,6 @@ function riskClass(risk: RiskLevel) {
     return 'border-amber-400/25 bg-amber-400/10 text-amber-100';
   }
   return 'border-emerald-400/25 bg-emerald-400/10 text-emerald-200';
-}
-
-function csvValue(value?: string | number | boolean) {
-  const output = value === undefined ? '' : String(value);
-  return '"' + output.replaceAll('"', '""') + '"';
 }
 
 function escapeHtml(value?: string | number) {
@@ -693,6 +689,10 @@ export default function Home() {
   }
 
   function analyzeText(content: string, name: string) {
+    if (!withinImportLimits(content)) {
+      setError('Przekroczono limit 50 000 wierszy lub 16 384 znaków w wierszu. Podziel plik.');
+      return;
+    }
     const parsed = parseAuthLog(content);
     const recognized = parsed.filter((event) => event.eventType !== 'unknown').length;
     if (!content.trim()) {
@@ -717,6 +717,10 @@ export default function Home() {
   }
 
   function readLogFile(file: File) {
+    if (file.size > MAX_IMPORT_BYTES) {
+      setError('Plik przekracza 8 MiB. Podziel go na mniejsze części.');
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => analyzeText(String(reader.result ?? ''), file.name);
     reader.onerror = () => setError('Nie udało się odczytać wybranego pliku. Spróbuj ponownie.');
@@ -943,6 +947,10 @@ export default function Home() {
 
   async function copyFirewallRules() {
     const candidates = ipSummaries.filter((summary) => summary.risk === 'Wysokie');
+    if (candidates.some(({ ip }) => !isHostAddress(ip))) {
+      setError('Wykryto niepoprawny adres IP. Sprawdź wpisy przed skopiowaniem reguł.');
+      return;
+    }
     const rules = candidates.length
       ? candidates.map((summary) => 'sudo ufw deny from ' + summary.ip).join('\n')
       : '# Brak adresów IP o wysokim ryzyku w aktualnym zestawie danych.';
