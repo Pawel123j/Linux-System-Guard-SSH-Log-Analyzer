@@ -10,6 +10,7 @@ import {
 } from 'react';
 import {
   countInvalidAccounts,
+  eventCount,
   parseAuthLog,
   timelineHour,
   type AuthEvent,
@@ -17,32 +18,16 @@ import {
 } from '../lib/auth-log';
 import { csvValue, isHostAddress, MAX_IMPORT_BYTES, withinImportLimits } from '../lib/log-boundaries';
 import { readMonitorPayload, type MonitorStatus } from '../lib/monitor-payload';
+import {
+  DEFAULT_POLICY,
+  makeIpSummaries,
+  type IpSummary,
+  type RiskLevel,
+  type SecurityPolicy,
+} from '../lib/risk';
 
-type RiskLevel = 'Wysokie' | 'Średnie' | 'Niskie';
 type EventFilter = 'all' | EventType;
 type RiskFilter = 'all' | 'high' | 'medium';
-
-type IpSummary = {
-  ip: string;
-  total: number;
-  failed: number;
-  accepted: number;
-  invalidUsers: number;
-  rootAttempts: number;
-  users: string[];
-  firstSeen: string;
-  lastSeen: string;
-  risk: RiskLevel;
-  score: number;
-};
-
-type SecurityPolicy = {
-  highFailureThreshold: number;
-  mediumFailureThreshold: number;
-  rootAttemptThreshold: number;
-  trustedIps: string[];
-  trustedUsers: string[];
-};
 
 type HistorySnapshot = {
   id: string;
@@ -74,14 +59,6 @@ type AlertSettings = {
 type MonitorSettings = {
   endpoint: string;
   intervalSeconds: number;
-};
-
-const DEFAULT_POLICY: SecurityPolicy = {
-  highFailureThreshold: 10,
-  mediumFailureThreshold: 5,
-  rootAttemptThreshold: 3,
-  trustedIps: [],
-  trustedUsers: [],
 };
 
 const DEFAULT_ALERT_SETTINGS: AlertSettings = {
@@ -116,7 +93,7 @@ const SAMPLE_LOG = [
   'Aug 29 08:13:08 web-01 sshd[1846]: Failed password for root from 198.51.100.23 port 48595 ssh2',
   'Aug 29 08:13:14 web-01 sshd[1849]: Failed password for root from 198.51.100.23 port 48604 ssh2',
   'Aug 29 08:13:21 web-01 sshd[1852]: Failed password for root from 198.51.100.23 port 48618 ssh2',
-  'Aug 29 08:14:22 web-01 sshd[1861]: Accepted publickey for deploy from 2001:db8:8a2e:370:7334 port 54218 ssh2: ED25519 SHA256:XyZ',
+  'Aug 29 08:14:22 web-01 sshd[1861]: Accepted publickey for deploy from 2001:db8:8a2e::370:7334 port 54218 ssh2: ED25519 SHA256:XyZ',
   'Aug 29 08:15:03 web-01 sshd[1864]: Accepted password for admin from 203.0.113.10 port 51342 ssh2',
   'Aug 29 08:16:40 web-01 sshd[1870]: Connection closed by authenticating user root 203.0.113.72 port 55516 [preauth]',
   'Aug 29 08:17:05 web-01 sshd[1874]: Invalid user oracle from 198.51.100.78 port 57492',
@@ -152,6 +129,16 @@ const EVENT_META: Record<EventType, { label: string; badge: string; dot: string 
     badge: 'border-sky-400/20 bg-sky-400/10 text-sky-100',
     dot: 'bg-sky-300',
   },
+  auth_limit: {
+    label: 'Limit prób (MaxAuthTries)',
+    badge: 'border-orange-400/20 bg-orange-400/10 text-orange-100',
+    dot: 'bg-orange-300',
+  },
+  probe: {
+    label: 'Połączenie bez SSH (skan)',
+    badge: 'border-violet-400/20 bg-violet-400/10 text-violet-100',
+    dot: 'bg-violet-300',
+  },
   unknown: {
     label: 'Nierozpoznany wpis',
     badge: 'border-slate-400/20 bg-slate-400/10 text-slate-200',
@@ -159,88 +146,8 @@ const EVENT_META: Record<EventType, { label: string; badge: string; dot: string 
   },
 };
 
-function calculateRisk(
-  summary: Omit<IpSummary, 'risk' | 'score'>,
-  policy: SecurityPolicy,
-  trusted: boolean,
-) {
-  if (trusted) {
-    return { score: 0, risk: 'Niskie' as const };
-  }
-
-  const broadTargeting =
-    summary.failed >= policy.mediumFailureThreshold && summary.users.length >= 3;
-  const score =
-    (summary.failed >= policy.highFailureThreshold
-      ? 5
-      : summary.failed >= policy.mediumFailureThreshold
-        ? 3
-        : summary.failed >= Math.max(1, policy.mediumFailureThreshold - 2)
-          ? 1
-          : 0) +
-    (summary.invalidUsers >= 4 ? 3 : summary.invalidUsers >= 2 ? 1 : 0) +
-    (summary.rootAttempts >= policy.rootAttemptThreshold ? 2 : 0) +
-    (broadTargeting ? 2 : 0);
-
-  return {
-    score,
-    risk:
-      score >= 5
-        ? ('Wysokie' as const)
-        : score >= 2
-          ? ('Średnie' as const)
-          : ('Niskie' as const),
-  };
-}
-
-function makeIpSummaries(
-  events: AuthEvent[],
-  policy: SecurityPolicy = DEFAULT_POLICY,
-): IpSummary[] {
-  const trustedIps = new Set(
-    policy.trustedIps.map((ip) => ip.trim().toLowerCase()).filter(Boolean),
-  );
-  const summaries = new Map<
-    string,
-    Omit<IpSummary, 'risk' | 'score'> & { userSet: Set<string> }
-  >();
-
-  events.forEach((event) => {
-    if (!event.sourceIp) return;
-    const current = summaries.get(event.sourceIp) ?? {
-      ip: event.sourceIp,
-      total: 0,
-      failed: 0,
-      accepted: 0,
-      invalidUsers: 0,
-      rootAttempts: 0,
-      users: [],
-      userSet: new Set<string>(),
-      firstSeen: event.timestamp,
-      lastSeen: event.timestamp,
-    };
-
-    current.total += 1;
-    current.lastSeen = event.timestamp;
-    if (event.eventType === 'failed') current.failed += 1;
-    if (event.eventType === 'accepted') current.accepted += 1;
-    if (event.invalidUser) current.invalidUsers += 1;
-    if (event.username === 'root' && event.eventType !== 'accepted') {
-      current.rootAttempts += 1;
-    }
-    if (event.username) current.userSet.add(event.username);
-    summaries.set(event.sourceIp, current);
-  });
-
-  return [...summaries.values()]
-    .map(({ userSet, ...summary }) => {
-      const withUsers = { ...summary, users: [...userSet] };
-      const trusted = trustedIps.has(withUsers.ip.toLowerCase());
-      return { ...withUsers, ...calculateRisk(withUsers, policy, trusted) };
-    })
-    .sort((first, second) => {
-      return second.score - first.score || second.failed - first.failed || second.total - first.total;
-    });
+function countType(events: AuthEvent[], type: EventType) {
+  return events.reduce((sum, event) => sum + (event.eventType === type ? eventCount(event) : 0), 0);
 }
 
 function riskClass(risk: RiskLevel) {
@@ -286,8 +193,8 @@ function createSnapshot(
     createdAt: new Date().toISOString(),
     sourceName,
     total: events.length,
-    failed: events.filter((event) => event.eventType === 'failed').length,
-    accepted: events.filter((event) => event.eventType === 'accepted').length,
+    failed: countType(events, 'failed'),
+    accepted: countType(events, 'accepted'),
     suspicious: summaries.filter((summary) => summary.risk !== 'Niskie').length,
     uniqueIps: summaries.length,
     blocked,
@@ -320,6 +227,8 @@ function makeReportHtml(
         escapeHtml(summary.users.join(', ') || '—') +
         '</td><td>' +
         escapeHtml(summary.risk) +
+        '</td><td>' +
+        escapeHtml(summary.reasons.map((reason) => reason.text).join(' ') || '—') +
         '</td></tr>'
       );
     })
@@ -357,8 +266,8 @@ function makeReportHtml(
       '</b></div><div class="metric"><span>Unikalne IP</span><b>' +
       snapshot.uniqueIps +
       '</b></div></section>',
-    '<h2>Adresy wymagające uwagi</h2><table><thead><tr><th>Adres IP</th><th>Odrzucone</th><th>Udane</th><th>Cele</th><th>Ryzyko</th></tr></thead><tbody>' +
-      (riskRows || '<tr><td colspan="5">Brak danych.</td></tr>') +
+    '<h2>Adresy wymagające uwagi</h2><table><thead><tr><th>Adres IP</th><th>Odrzucone</th><th>Udane</th><th>Cele</th><th>Ryzyko</th><th>Uzasadnienie</th></tr></thead><tbody>' +
+      (riskRows || '<tr><td colspan="6">Brak danych.</td></tr>') +
       '</tbody></table>',
     '<h2>Lokalna lista blokad</h2><ul>' +
       blockedRows +
@@ -580,8 +489,8 @@ export default function Home() {
   );
 
   const metrics = useMemo(() => {
-    const failed = events.filter((event) => event.eventType === 'failed').length;
-    const accepted = events.filter((event) => event.eventType === 'accepted').length;
+    const failed = countType(events, 'failed');
+    const accepted = countType(events, 'accepted');
     const invalidUsers = countInvalidAccounts(events);
     const suspicious = ipSummaries.filter((summary) => summary.risk !== 'Niskie').length;
     return {
@@ -599,11 +508,12 @@ export default function Home() {
       const hour = timelineHour(event.timestamp);
       if (!hour) return;
       const current = buckets.get(hour) ?? { failed: 0, accepted: 0, closed: 0 };
+      const n = eventCount(event);
       if (event.eventType === 'failed' || event.eventType === 'invalid_user') {
-        current.failed += 1;
+        current.failed += n;
       }
-      if (event.eventType === 'accepted') current.accepted += 1;
-      if (event.eventType === 'connection_closed') current.closed += 1;
+      if (event.eventType === 'accepted') current.accepted += n;
+      if (event.eventType === 'connection_closed') current.closed += n;
       buckets.set(hour, current);
     });
     return [...buckets.entries()]
@@ -759,6 +669,7 @@ export default function Home() {
       'Adres IP',
       'Port',
       'Preauth',
+      'Liczba',
       'Surowy wpis',
     ];
     const rows = filteredEvents.map((event) => [
@@ -771,6 +682,7 @@ export default function Home() {
       event.sourceIp,
       event.sourcePort,
       event.preauth ? 'tak' : 'nie',
+      eventCount(event),
       event.rawLine,
     ]);
     const csv = [header, ...rows]
@@ -1409,6 +1321,25 @@ export default function Home() {
               <div className="rounded-xl bg-black/15 p-3"><p className="text-xs text-slate-500">Próby na root</p><p className="mt-1 text-xl font-semibold text-amber-100">{selectedSummary.rootAttempts}</p></div>
               <div className="rounded-xl bg-black/15 p-3"><p className="text-xs text-slate-500">Udane</p><p className="mt-1 text-xl font-semibold text-emerald-200">{selectedSummary.accepted}</p></div>
             </div>
+            <div className="mt-5 rounded-xl bg-black/15 p-4">
+              <p className="text-xs font-medium uppercase tracking-[0.12em] text-slate-500">
+                Dlaczego {selectedSummary.risk.toLowerCase()} ryzyko ({selectedSummary.score} pkt)
+              </p>
+              {selectedSummary.reasons.length ? (
+                <ul className="mt-2 space-y-1 text-sm text-slate-300">
+                  {selectedSummary.reasons.map((reason) => (
+                    <li key={reason.rule}>
+                      <span className="font-mono text-xs text-slate-500">+{reason.points}</span> {reason.text}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-2 text-sm text-slate-400">Żadna reguła nie zadziałała (0 pkt).</p>
+              )}
+              <p className="mt-2 text-xs text-slate-500">
+                Wysokie od 5 pkt, średnie od 2 pkt. To reguły progowe, a nie wytrenowany model; wynik nie potwierdza ataku.
+              </p>
+            </div>
             <p className="mt-4 text-xs text-slate-500">
               Ostatnie zdarzenia z tego adresu: {selectedEvents.slice(-3).map((event) => event.timestamp).join(' · ')}
             </p>
@@ -1447,6 +1378,8 @@ export default function Home() {
               <option value="accepted">Zalogowano</option>
               <option value="invalid_user">Nieznany użytkownik</option>
               <option value="connection_closed">Przerwane połączenie</option>
+              <option value="auth_limit">Limit prób</option>
+              <option value="probe">Skan / bez SSH</option>
               <option value="unknown">Nierozpoznane</option>
             </select>
             <select
@@ -1488,6 +1421,7 @@ export default function Home() {
                         <span className={'h-1.5 w-1.5 rounded-full ' + meta.dot} />
                         <span className={'w-fit rounded-full border px-2 py-1 text-[11px] ' + meta.badge}>
                           {meta.label}
+                          {eventCount(event) > 1 ? ' ×' + eventCount(event) : ''}
                         </span>
                       </span>
                       <span className="text-sm text-slate-400">{event.authMethod ?? (event.preauth ? 'preauth' : '—')}</span>

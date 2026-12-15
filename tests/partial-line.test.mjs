@@ -69,7 +69,8 @@ test('monitor: cut neutral line is held until its newline, valid line follows in
   await appendFile(logFile, neutralSshd.slice(50) + '\n' + VALID + '\n');
   const { lines } = await events();
   assert.deepEqual(lines, [neutralSshd, VALID]);
-  assert.deepEqual(kinds(lines.join('\n')), [['unknown', null], ['failed', 'root']]);
+  // "Received disconnect" jest rozpoznawany jako zamknięcie połączenia (bez konta)
+  assert.deepEqual(kinds(lines.join('\n')), [['connection_closed', null], ['failed', 'root']]);
 });
 
 test('monitor: glued line is delivered as one line and the panel parser rejects it', async () => {
