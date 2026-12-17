@@ -1,5 +1,7 @@
 # System Guard — SSH Log Analyzer
 
+**Polski** · [English](README.en.md)
+
 Lokalna aplikacja do analizy logów SSH. Rozpoznaje udane i nieudane logowania, nieistniejące konta, przerwane połączenia, przekroczenia limitu prób i ślady skanerów, a dla każdego adresu IP wylicza poziom ryzyka z wyjaśnieniem, które reguły zadziałały. Ocena opiera się na regułach progowych, nie na modelu ML (zob. [Ograniczenia](#ograniczenia)).
 
 ## Szybki start (od czystego checkoutu)
